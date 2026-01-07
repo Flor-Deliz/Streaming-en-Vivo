@@ -1,0 +1,29 @@
+
+// ---- Filtros antifallos ----
+$maxAcc = 60;            // máxima imprecisión aceptada (m)
+$maxJump = 200;          // máximo salto permitido (m) entre puntos consecutivos
+$minSecs = 5;            // mínimo tiempo entre puntos para evaluar salto (s)
+
+if ($acc !== null && $acc > $maxAcc) {
+  echo json_encode(["ok"=>false,"skipped"=>"low_accuracy>$maxAcc"]); exit;
+}
+
+$ddir = $CONFIG["data_dir"] . "/$device_id";
+$lastFile = "$ddir/last.json";
+if (file_exists($lastFile)) {
+  $last = json_decode(file_get_contents($lastFile), true);
+  if (isset($last["lat"], $last["lon"], $last["ts"])) {
+    // distancia Haversine en metros
+    $R=6371000;
+    $dLat=deg2rad($lat-$last["lat"]); $dLon=deg2rad($lon-$last["lon"]);
+    $a=sin($dLat/2)**2 + cos(deg2rad($last["lat"])) * cos(deg2rad($lat)) * sin($dLon/2)**2;
+    $dist = 2*$R*asin(min(1,sqrt($a)));
+
+    $dt = max(1, strtotime(date("c")) - strtotime($last["ts"]));
+    if ($dt >= $minSecs && $dist > $maxJump) {
+      echo json_encode(["ok"=>false,"skipped"=>"jump>${maxJump}m"]); exit;
+    }
+  }
+}
+// ---- fin filtros ----
+

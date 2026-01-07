@@ -1,0 +1,19 @@
+{
+    "flor1": {
+        "device_id": "flor1",
+        "name": "Flor Deliz Ccasa Ccahuana",
+        "student_code": "210922",
+        "university": "UNSAAC",
+        "since": "2025-10-05T05:54:03+00:00"
+    },
+    "flor2": {
+        "device_id": "flor2",
+        "label": "Cel Flor 2",
+        "since": "2025-10-04T21:54:47-05:00"
+    },
+    "prueba": {
+        "device_id": "prueba",
+        "label": "Cel de pruebas",
+        "since": "2025-10-04T21:17:48-05:00"
+    }
+}

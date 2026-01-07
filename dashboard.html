@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Mapa en tiempo real</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>body{margin:0;font-family:system-ui,Arial}header{display:flex;gap:12px;align-items:center;padding:8px 12px;border-bottom:1px solid #ddd}#map{height:calc(100vh - 54px)}select,button{padding:6px}.pill{font-size:12px;padding:3px 8px;border-radius:999px;background:#f2f2f2}</style></head>
+<body><header><strong>Dispositivo:</strong><select id="follow"></select><span class="pill" id="info">Actualizando…</span><button id="fit">Ajustar vista</button></header>
+<div id="map"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map').setView([-13.52,-71.97],14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OSM'}).addTo(map);
+const markers={},accuracies={},polylines={},colors={};let firstFitDone=false;
+function colorFor(dev){if(colors[dev])return colors[dev];const h=[...dev].reduce((a,c)=>a+c.charCodeAt(0),0)%360;return colors[dev]=`hsl(${h} 90% 45%)`}
+function kmh(mps){return mps*3.6}
+async function refreshDevices(){const list=await (await fetch('/api/devices')).json();const sel=document.getElementById('follow');const chosen=sel.value;
+ sel.innerHTML=`<option value="">(No seguir)</option>`+list.map(d=>`<option value="${d.device}">${d.name} (${d.device})</option>`).join('');if(chosen)sel.value=chosen;}
+async function refreshData(){
+ const last=await (await fetch('/api/last.json',{cache:'no-store'})).json();
+ const track=await (await fetch('/api/track.json',{cache:'no-store'})).json();
+ const all=[];
+ for(const dev of Object.keys(last)){
+   const p=last[dev],latlng=[p.lat,p.lon];all.push(latlng);
+   if(!markers[dev]){markers[dev]=L.marker(latlng).addTo(map)}else{markers[dev].setLatLng(latlng)}
+   const acc=(p.acc??-1);
+   if(acc>=0){if(!accuracies[dev]){accuracies[dev]=L.circle(latlng,{radius:acc,color:colorFor(dev),opacity:.5,weight:1,fillOpacity:.08}).addTo(map)}
+              else{accuracies[dev].setLatLng(latlng);accuracies[dev].setRadius(acc);accuracies[dev].setStyle({color:colorFor(dev)})}}
+   const arr=(track[dev]||[]).slice(-400).map(x=>[x.lat,x.lon]);
+   if(arr.length>=2){if(!polylines[dev]){polylines[dev]=L.polyline(arr,{weight:3,opacity:.9,color:colorFor(dev)}).addTo(map)}
+                     else{polylines[dev].setLatLngs(arr);polylines[dev].setStyle({color:colorFor(dev)})}}
+   const spd=kmh(p.speed||0).toFixed(1),accTxt=(acc>=0?`${Math.round(acc)} m`:'-'),hdg=(p.heading!=null&&isFinite(p.heading))?`${Math.round(p.heading)}°`:'-';
+   const t=new Date(p.ts*1000).toLocaleString();
+   markers[dev].bindPopup(`<b>${p.name||dev}</b><br>Lat:${p.lat.toFixed(5)} Lon:${p.lon.toFixed(5)}<br>Vel:${spd} km/h · Rumbo:${hdg}<br>Precisión:${accTxt}<br>${t}`);
+ }
+ if(!firstFitDone&&all.length){map.fitBounds(L.latLngBounds(all),{padding:[40,40]});firstFitDone=true;}
+ const f=document.getElementById('follow').value; if(f&&markers[f]){map.setView(markers[f].getLatLng());}
+ document.getElementById('info').textContent=`Dispositivos: ${Object.keys(last).length} · ${new Date().toLocaleTimeString()}`;
+}
+document.getElementById('fit').onclick=()=>{firstFitDone=false;}
+async function loop(){try{await refreshDevices();await refreshData()}catch(e){console.error(e)} setTimeout(loop,1000)}
+loop();
+</script></body></html>

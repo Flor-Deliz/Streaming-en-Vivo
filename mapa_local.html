@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>GeoposicionYelsin - Mi ubicación</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #map { height: 100%; }
+    .top-msg {
+      position: absolute; z-index: 9999; top: 10px; left: 10px;
+      background: white; padding: 8px 10px; border-radius: 6px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.15); font-family: system-ui, Arial;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-msg">Flor Deliz — mostrando tu ubicación en tiempo real</div>
+  <div id="map"></div>
+
+  <script>
+    // Mapa base
+    const map = L.map('map').setView([ -13.52, -71.97 ], 16);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    let marker = null, circle = null, firstCenter = true;
+
+    if (!("geolocation" in navigator)) {
+      alert("Tu navegador no soporta Geolocalización.");
+    } else {
+      const onPos = (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const acc = pos.coords.accuracy || 0;
+
+        if (!marker) {
+          marker = L.marker([lat, lon]).addTo(map).bindPopup("Estás aquí");
+          circle = L.circle([lat, lon], { radius: acc, color: 'blue', opacity: 0.5 }).addTo(map);
+        } else {
+          marker.setLatLng([lat, lon]);
+          circle.setLatLng([lat, lon]).setRadius(acc);
+        }
+
+        if (firstCenter) {
+          map.setView([lat, lon], 18);
+          firstCenter = false;
+        }
+      };
+
+      const onErr = (err) => {
+        alert("No se pudo obtener tu ubicación.\n" + err.message);
+      };
+
+      // Actualiza en tiempo real
+      navigator.geolocation.watchPosition(onPos, onErr, {
+        enableHighAccuracy: true, maximumAge: 0, timeout: 10000
+      });
+    }
+  </script>
+</body>
+</html>

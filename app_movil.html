@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>GeoposicionYelsin - Enviar mi ubicación</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    body { font-family: system-ui, Arial; margin: 16px; }
+    .box { border:1px solid #ddd; border-radius:8px; padding:12px; margin-bottom:12px; }
+    button { padding:10px 14px; border:0; border-radius:6px; background:#1976d2; color:white; }
+    #log { white-space: pre-line; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h2>GeoposicionYelsin · Celular</h2>
+  <div class="box">
+    <div><b>Servidor:</b> <span id="srv"></span></div>
+    <div id="stat">Listo</div>
+    <div id="coords">—</div>
+    <div id="log"></div>
+    <button id="btn">Iniciar envío</button>
+    <button id="stop" style="background:#d32f2f; display:none;">Detener</button>
+  </div>
+
+<script>
+const SERVER = location.origin; // usa el mismo host
+document.getElementById('srv').textContent = SERVER;
+
+let watchId = null, timer = null;
+
+function log(msg){ 
+  document.getElementById('log').textContent = msg + "\n" + document.getElementById('log').textContent; 
+}
+
+async function enviar(lat, lon, acc){
+  try{
+    const res = await fetch(SERVER + "/guardar_posicion.php", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({lat, lon, acc})
+    });
+    const data = await res.json();
+    if(!data.ok) log("Error enviando: "+JSON.stringify(data));
+  }catch(e){ log("Fallo fetch: "+e); }
+}
+
+function start(){
+  if(!("geolocation" in navigator)){
+    alert("Tu navegador no soporta Geolocalización.");
+    return;
+  }
+  document.getElementById('stat').textContent = "Enviando posición…";
+  document.getElementById('btn').style.display = "none";
+  document.getElementById('stop').style.display = "inline-block";
+
+  watchId = navigator.geolocation.watchPosition(pos=>{
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
+    const acc = pos.coords.accuracy || 0;
+    document.getElementById('coords').textContent = `Lat: ${lat.toFixed(6)}  Lon: ${lon.toFixed(6)}  ±${acc.toFixed(1)}m`;
+    enviar(lat, lon, acc);
+  }, err=>{
+    log("Error geo: "+err.message);
+  }, {enableHighAccuracy:true, maximumAge:0, timeout:10000});
+}
+
+function stop(){
+  if(watchId!==null){
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+  document.getElementById('stat').textContent = "Detenido";
+  document.getElementById('btn').style.display = "inline-block";
+  document.getElementById('stop').style.display = "none";
+}
+
+document.getElementById('btn').onclick = start;
+document.getElementById('stop').onclick = stop;
+</script>
+</body>
+</html>

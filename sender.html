@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Sender GPS (Alta precisión)</title>
+<style>body{font-family:system-ui,Arial;margin:16px}input,button{padding:8px;margin:6px 0}.ok{color:green}.err{color:#b00}.row{display:flex;gap:8px;align-items:center}small{opacity:.7}</style></head>
+<body><h1>Compartir mi ubicación</h1>
+<div class="row"><label>Nombre:</label><input id="name" placeholder="Ej: Yelsin"/></div>
+<div class="row"><label><input type="checkbox" id="high" checked/> Alta precisión</label><label><input type="checkbox" id="bg"/> Mantener pantalla activa</label></div>
+<button id="startBtn">Iniciar</button><button id="stopBtn" disabled>Detener</button>
+<div id="status"><small>Estado: parado</small></div><div id="log"></div>
+<script>
+const log=(m,c="")=>{const p=document.createElement('div');p.textContent=m;if(c)p.className=c;document.getElementById('log').prepend(p)}
+const statusText=t=>document.getElementById('status').innerHTML=`<small>${t}</small>`;
+let watchId=null,wakeLock=null;let deviceId=localStorage.getItem("geo_device_id");if(!deviceId){deviceId="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("geo_device_id",deviceId)}
+async function sendPoint(lat,lon,speed,acc,heading,name){
+ try{const payload={device:deviceId,name,lat,lon,speed:speed||0,acc:acc??-1};if(Number.isFinite(heading))payload.heading=heading;
+ const r=await fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const j=await r.json();if(!j.ok)throw new Error(j.err||"api");
+ log(`↑ ${lat.toFixed(5)}, ${lon.toFixed(5)} v=${(speed||0).toFixed(2)} m/s acc=${acc??'-'}`,"ok");
+ }catch(e){log("Fallo al enviar: "+e.message,"err")}
+}
+async function requestWakeLock(en){try{if(en&&'wakeLock'in navigator){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>console.log('WakeLock liberado'))}else if(wakeLock){wakeLock.release();wakeLock=null}}catch(e){console.warn(e)}}
+document.getElementById('startBtn').onclick=async()=>{
+ const name=document.getElementById('name').value.trim()||deviceId;const high=document.getElementById('high').checked;const keep=document.getElementById('bg').checked;
+ if(!('geolocation'in navigator)){log("Geolocation no soportado","err");return} if(keep)await requestWakeLock(true);
+ watchId=navigator.geolocation.watchPosition(pos=>{const{latitude,longitude,accuracy,speed,heading}=pos.coords;sendPoint(latitude,longitude,speed,accuracy,heading,name);statusText(`Rastreando… lat=${latitude.toFixed(5)} lon=${longitude.toFixed(5)} acc=${Math.round(accuracy)}m`)},
+  err=>{log("GPS error: "+err.message,"err");statusText("Error GPS: "+err.message)},{enableHighAccuracy:high,maximumAge:0,timeout:10000});
+ document.getElementById('startBtn').disabled=true;document.getElementById('stopBtn').disabled=false;log("Rastreo iniciado","ok");
+};
+document.getElementById('stopBtn').onclick=async()=>{if(watchId!==null)navigator.geolocation.clearWatch(watchId);watchId=null;await requestWakeLock(false);
+ document.getElementById('startBtn').disabled=false;document.getElementById('stopBtn').disabled=true;statusText("Estado: parado");log("Rastreo detenido","ok");};
+</script></body></html>

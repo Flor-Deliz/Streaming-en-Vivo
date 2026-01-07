@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sudoku Básico — HTML + CSS + JS (con sonido)</title>
+  <style>
+    :root{
+      --bg:#0f1115;
+      --panel:#171a21;
+      --accent:#4f8cff;
+      --accent-2:#7cd992;
+      --text:#e8eaed;
+      --muted:#9aa0a6;
+      --danger:#ff6b6b;
+      --grid:#2a2f3a;
+      --grid-strong:#4b5362;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; background:linear-gradient(160deg,var(--bg),#0b0d11 60%); color:var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans";
+      min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+    .app{ width: min(1100px, 96vw);}
+    header{display:flex; gap:16px; align-items:center; justify-content:space-between; margin-bottom:14px}
+    h1{font-size:clamp(18px,2.6vw,28px); margin:0; font-weight:700; letter-spacing:.3px}
+    .subtitle{color:var(--muted); font-size:13px}
+
+    .layout{display:grid; grid-template-columns: 1fr 340px; gap:18px}
+    @media (max-width: 920px){.layout{grid-template-columns: 1fr}}
+
+    .panel{background:var(--panel); border:1px solid #202532; border-radius:16px; padding:18px; box-shadow:0 20px 60px rgba(0,0,0,.35)}
+
+    /* Tablero */
+    .board{ display:grid; grid-template-columns: repeat(9, 1fr); gap:0;
+            border:2px solid var(--grid-strong); width:min(78vw, 560px); aspect-ratio:1/1; background:#10141b; border-radius:10px; overflow:hidden}
+
+    .cell{ position:relative; border:1px solid var(--grid);}
+    /* líneas gruesas cada 3 */
+    .cell[data-col="2"], .cell[data-col="5"]{ border-right:2px solid var(--grid-strong)}
+    .cell[data-row="2"], .cell[data-row="5"]{ border-bottom:2px solid var(--grid-strong)}
+
+    .cell input{
+      width:100%; height:100%; border:0; outline:0; background:transparent;
+      color:var(--text); text-align:center; font-weight:600; font-size: clamp(18px, 3.6vw, 28px);
+      caret-color: var(--accent);
+    }
+    .cell input:disabled{ color:#c8d1dc; background:#1b2230}
+    .cell input::placeholder{ color:#3c4350}
+
+    .cell.error input{ background: linear-gradient(0deg, rgba(255,107,107,.10), rgba(255,107,107,.10));}
+    .cell.hinted input{ background: linear-gradient(0deg, rgba(124,217,146,.10), rgba(124,217,146,.10));}
+    .cell.selected{ box-shadow: inset 0 0 0 2px rgba(79,140,255,.45)}
+
+    /* Panel lateral */
+    .controls{ display:grid; gap:12px }
+    .row{ display:flex; flex-wrap:wrap; gap:10px }
+
+    .btn{
+      background:linear-gradient(180deg, #2a3342, #232a38); color:var(--text); border:1px solid #2f3747;
+      padding:10px 14px; border-radius:12px; cursor:pointer; font-weight:600; letter-spacing:.2px; transition:.18s transform, .18s background;
+    }
+    .btn:hover{ transform: translateY(-1px); background:linear-gradient(180deg,#304057,#253043)}
+    .btn:active{ transform: translateY(0)}
+    .btn.primary{ background:linear-gradient(180deg, #4479ff, #2e5ae5); border-color:#2b56df }
+    .btn.success{ background:linear-gradient(180deg,#2ea86a,#259558); border-color:#228a52}
+    .btn.danger{ background:linear-gradient(180deg,#f46b6b,#e05656); border-color:#d84d4d}
+    .btn.ghost{ background:transparent; border-color:#3b4558 }
+
+    .pill{ padding:6px 10px; border-radius:999px; border:1px solid #2f3747; color:var(--muted); font-size:12px }
+
+    .stats{ display:flex; gap:10px; align-items:center; color:var(--muted); font-size:13px }
+    .legend{ display:flex; gap:8px; align-items:center }
+    .legend span{ width:14px; height:14px; border-radius:4px; display:inline-block }
+
+    .footer{ margin-top:14px; color:var(--muted); font-size:12px }
+    .footer a{ color:#9ec0ff; text-decoration:none }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Sudoku Básico</h1>
+        <div class="subtitle">Genera, resuelve y verifica. Hecho solo con HTML + CSS + JS.</div>
+      </div>
+      <div class="stats">
+        <span class="pill" id="status">Listo</span>
+        <span class="pill" id="timer">00:00</span>
+        <button class="btn ghost" id="audio-toggle" aria-pressed="true" title="Activar/Desactivar sonido">🔊 ON</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="panel" style="display:flex; gap:18px; align-items:center; justify-content:center; flex-wrap:wrap">
+        <div id="board" class="board" aria-label="Tablero de Sudoku"></div>
+      </section>
+
+      <aside class="panel controls">
+        <div class="row">
+          <button class="btn primary" id="new-easy">Nuevo (Fácil)</button>
+          <button class="btn" id="new-medium">Nuevo (Medio)</button>
+          <button class="btn" id="new-hard">Nuevo (Difícil)</button>
+        </div>
+        <div class="row">
+          <button class="btn success" id="check">Verificar</button>
+          <button class="btn" id="hint">Pista</button>
+          <button class="btn ghost" id="clear">Limpiar</button>
+          <button class="btn danger" id="solve">Resolver</button>
+        </div>
+        <div class="legend">
+          <span style="background:#1b2230"></span> <small>Fijo</small>
+          <span style="background:rgba(255,107,107,.10)"></span> <small>Error</small>
+          <span style="background:rgba(124,217,146,.10)"></span> <small>Pista</small>
+        </div>
+        <div class="footer">Sugerencia: usa las flechas del teclado para moverte entre celdas.
+          <br/>Código por <a href="#" aria-label="autor">ChatGPT</a> — libre de usar.
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // =============== Utilidades de Sudoku ===============
+    const SIZE = 9, BOX = 3;
+    const $ = sel => document.querySelector(sel);
+    const boardEl = $('#board');
+    const statusEl = $('#status');
+    const timerEl = $('#timer');
+
+    let inputs = [];              // referencias a inputs [r][c]
+    let solution = [];            // matriz solución 9x9
+    let startTime = null;         // para cronómetro
+    let timerId = null;
+
+    // === Sonido (Web Audio) ===
+    const sound = {
+      ctx: null,
+      muted: false,
+      ensure(){
+        if(this.muted) return false;
+        if(!this.ctx){
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if(!AC) return false;
+          this.ctx = new AC();
+        }
+        if(this.ctx.state === 'suspended') this.ctx.resume();
+        return true;
+      },
+      tone({freq=440, duration=0.12, type='sine', volume=0.12} = {}){
+        if(!this.ensure()) return;
+        const t0 = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + duration + 0.02);
+      },
+      click(){ this.tone({freq:600, duration:0.06, type:'triangle', volume:0.08}); },
+      move(){ this.tone({freq:300, duration:0.04, type:'square', volume:0.05}); },
+      error(){ this.tone({freq:180, duration:0.18, type:'sawtooth', volume:0.12}); },
+      ok(){ this.tone({freq:520, duration:0.1, type:'sine', volume:0.12}); },
+      hint(){ this.tone({freq:740, duration:0.10, type:'triangle', volume:0.10}); setTimeout(()=>this.tone({freq:880, duration:0.10, type:'triangle', volume:0.10}), 110); },
+      start(){ this.tone({freq:440, duration:0.08}); setTimeout(()=>this.tone({freq:660, duration:0.08}), 100); },
+      victory(){
+        [660, 880, 990, 1320].forEach((f,i)=> setTimeout(()=> this.tone({freq:f, duration:0.12, type:'triangle', volume:0.14}), i*140));
+      }
+    };
+
+    function startTimer(){
+      startTime = Date.now();
+      clearInterval(timerId);
+      timerId = setInterval(() => {
+        const s = Math.floor((Date.now() - startTime)/1000);
+        const mm = String(Math.floor(s/60)).padStart(2,'0');
+        const ss = String(s%60).padStart(2,'0');
+        timerEl.textContent = `${mm}:${ss}`;
+      }, 1000);
+    }
+    function stopTimer(){ clearInterval(timerId); }
+
+    function pattern(r,c){ return (BOX*(r%BOX) + Math.floor(r/BOX) + c) % SIZE; }
+    function shuffle(arr){
+      const a = arr.slice();
+      for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+      return a;
+    }
+    function randomBoard(){
+      const rBase=[0,1,2], bands=shuffle([0,1,2]), stacks=shuffle([0,1,2]);
+      const rows = bands.flatMap(b => shuffle(rBase).map(r=>b*BOX+r));
+      const cols = stacks.flatMap(s => shuffle(rBase).map(c=>s*BOX+c));
+      const nums = shuffle([1,2,3,4,5,6,7,8,9]);
+      return rows.map(r => cols.map(c => nums[ pattern(r,c) ]));
+    }
+    function carve(full, empties=45){
+      const puzzle = full.map(row=>row.slice());
+      const positions = shuffle([...Array(81).keys()]);
+      let removed=0;
+      for(const p of positions){
+        if(removed>=empties) break;
+        const r = Math.floor(p/9), c = p%9;
+        if(puzzle[r][c]!==0){ puzzle[r][c]=0; removed++; }
+      }
+      return puzzle;
+    }
+
+    // Solucionador por backtracking (también lo usamos para verificar)
+    function solveBoard(board){
+      const b = board.map(r=>r.slice());
+      function findEmpty(){
+        for(let r=0;r<9;r++) for(let c=0;c<9;c++) if(b[r][c]===0) return [r,c];
+        return null;
+      }
+      function valid(r,c,val){
+        for(let i=0;i<9;i++){ if(b[r][i]===val||b[i][c]===val) return false; }
+        const br=Math.floor(r/3)*3, bc=Math.floor(c/3)*3;
+        for(let i=0;i<3;i++) for(let j=0;j<3;j++){ if(b[br+i][bc+j]===val) return false; }
+        return true;
+      }
+      function backtrack(){
+        const spot = findEmpty();
+        if(!spot) return true;
+        const [r,c] = spot;
+        for(let n=1;n<=9;n++){
+          if(valid(r,c,n)){ b[r][c]=n; if(backtrack()) return true; b[r][c]=0; }
+        }
+        return false;
+      }
+      return backtrack() ? b : null;
+    }
+
+    // =============== Render del tablero ===============
+    function renderBoard(puzzle){
+      boardEl.innerHTML='';
+      inputs = Array.from({length:9},()=>Array(9).fill(null));
+      for(let r=0;r<9;r++){
+        for(let c=0;c<9;c++){
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.row = r; cell.dataset.col = c;
+          const input = document.createElement('input');
+          input.inputMode = 'numeric';
+          input.maxLength = 1; // aceptar un dígito
+          input.placeholder='';
+
+          const val = puzzle[r][c];
+          if(val!==0){ input.value = String(val); input.disabled=true; cell.classList.add('given'); }
+
+          input.addEventListener('input', (e)=>{
+            // Solo dígitos 1-9
+            e.target.value = e.target.value.replace(/[^1-9]/g,'');
+            if(e.target.value) try{ sound.click(); }catch{}
+            markErrors();
+            statusEl.textContent = 'Editando…';
+            if(isSolved()) { statusEl.textContent='¡Completado!'; stopTimer(); flashSolved(); }
+          });
+          input.addEventListener('focus', ()=> selectCell(r,c));
+          input.addEventListener('keydown', (ev)=> handleArrows(ev, r, c));
+
+          cell.appendChild(input);
+          boardEl.appendChild(cell);
+          inputs[r][c] = input;
+        }
+      }
+      // añadir clases de líneas fuertes (ya usamos data-attrs para CSS)
+      document.querySelectorAll('.cell').forEach(el=>{
+        const r = +el.dataset.row, c = +el.dataset.col;
+        if([2,5].includes(c)) el.style.borderRightWidth='2px';
+        if([2,5].includes(r)) el.style.borderBottomWidth='2px';
+      });
+      markErrors();
+    }
+
+    function selectCell(r,c){
+      document.querySelectorAll('.cell').forEach(el=>el.classList.remove('selected'));
+      inputs[r][c].parentElement.classList.add('selected');
+    }
+
+    function handleArrows(ev, r, c){
+      const dir = {ArrowUp:[-1,0], ArrowDown:[1,0], ArrowLeft:[0,-1], ArrowRight:[0,1]};
+      if(dir[ev.key]){
+        ev.preventDefault();
+        let nr=r+dir[ev.key][0], nc=c+dir[ev.key][1];
+        if(nr<0) nr=8; if(nr>8) nr=0; if(nc<0) nc=8; if(nc>8) nc=0;
+        inputs[nr][nc].focus();
+        try{ sound.move(); }catch{}
+      }
+    }
+
+    // =============== Lógica de validación y acciones ===============
+    function readGrid(){
+      const g = Array.from({length:9},()=>Array(9).fill(0));
+      for(let r=0;r<9;r++){
+        for(let c=0;c<9;c++){
+          const v = inputs[r][c].value.trim();
+          g[r][c] = v ? parseInt(v,10) : 0;
+        }
+      }
+      return g;
+    }
+
+    function markErrors(){
+      // Limpia estados
+      document.querySelectorAll('.cell').forEach(cell=> cell.classList.remove('error'));
+      const g = readGrid();
+      // Marca duplicados por filas, columnas y cajas
+      for(let r=0;r<9;r++){
+        const seen = {};
+        for(let c=0;c<9;c++){
+          const v=g[r][c]; if(!v) continue;
+          if(seen[v]!==undefined){ setError(r,c); setError(r,seen[v]); }
+          else seen[v]=c;
+        }
+      }
+      for(let c=0;c<9;c++){
+        const seen = {};
+        for(let r=0;r<9;r++){
+          const v=g[r][c]; if(!v) continue;
+          if(seen[v]!==undefined){ setError(r,c); setError(seen[v],c); }
+          else seen[v]=r;
+        }
+      }
+      for(let br=0;br<3;br++){
+        for(let bc=0;bc<3;bc++){
+          const seen={};
+          for(let i=0;i<3;i++) for(let j=0;j<3;j++){
+            const r=br*3+i, c=bc*3+j, v=g[r][c]; if(!v) continue;
+            const key=`${v}`;
+            if(seen[key]){ const [rr,cc]=seen[key]; setError(r,c); setError(rr,cc); }
+            else seen[key]=[r,c];
+          }
+        }
+      }
+    }
+
+    function setError(r,c){ inputs[r][c].parentElement.classList.add('error'); }
+
+    function isSolved(){
+      const g = readGrid();
+      for(let r=0;r<9;r++) for(let c=0;c<9;c++){ if(g[r][c]===0) return false; }
+      const anyError = [...document.querySelectorAll('.cell.error')].length>0;
+      if(anyError) return false;
+      for(let r=0;r<9;r++) for(let c=0;c<9;c++) if(g[r][c]!==solution[r][c]) return false;
+      return true;
+    }
+
+    function giveHint(){
+      // Encuentra una celda vacía y la rellena con la solución
+      const empties=[];
+      for(let r=0;r<9;r++) for(let c=0;c<9;c++) if(!inputs[r][c].value){ empties.push([r,c]); }
+      if(!empties.length){ statusEl.textContent='No hay celdas vacías'; return; }
+      const [r,c] = empties[Math.floor(Math.random()*empties.length)];
+      inputs[r][c].value = String(solution[r][c]);
+      inputs[r][c].parentElement.classList.add('hinted');
+      try{ sound.hint(); }catch{}
+      markErrors();
+      if(isSolved()) { statusEl.textContent='¡Completado!'; stopTimer(); flashSolved(); }
+    }
+
+    function clearUser(){
+      for(let r=0;r<9;r++)
+        for(let c=0;c<9;c++)
+          if(!inputs[r][c].disabled){ inputs[r][c].value=''; inputs[r][c].parentElement.classList.remove('hinted'); }
+      markErrors(); statusEl.textContent='Limpio';
+      try{ sound.ok(); }catch{}
+    }
+
+    function fillSolution(){
+      for(let r=0;r<9;r++) for(let c=0;c<9;c++) if(!inputs[r][c].disabled) inputs[r][c].value = String(solution[r][c]);
+      markErrors();
+      try{ sound.ok(); }catch{}
+      if(isSolved()) { statusEl.textContent='Resuelto'; stopTimer(); flashSolved(); }
+    }
+
+    function flashSolved(){
+      try{ sound.victory(); }catch{}
+      document.querySelectorAll('.cell').forEach(cell=>{
+        cell.animate([
+          { boxShadow:'inset 0 0 0 2px rgba(124,217,146,.0)' },
+          { boxShadow:'inset 0 0 0 2px rgba(124,217,146,.6)' },
+          { boxShadow:'inset 0 0 0 2px rgba(124,217,146,.0)' },
+        ], {duration:900, easing:'ease-in-out'});
+      })
+    }
+
+    // =============== Inicialización / Nuevos juegos ===============
+    function newGame(level='easy'){
+      let empties = 45; // fácil ~36-45 vacíos
+      if(level==='medium') empties = 50; // medio
+      if(level==='hard') empties = 56;   // difícil
+
+      const full = randomBoard();
+      const puzzle = carve(full, empties);
+      // Calcula solución con backtracking (por si removimos demasiado)
+      const solved = solveBoard(puzzle);
+      if(!solved){ // si falló, intenta de nuevo
+        return newGame(level);
+      }
+      solution = solved; // guarda solución global
+      renderBoard(puzzle);
+      try{ sound.start(); }catch{}
+      statusEl.textContent = `Nuevo juego (${level === 'easy' ? 'Fácil' : level==='medium' ? 'Medio' : 'Difícil'})`;
+      startTimer();
+    }
+
+    // =============== Eventos de UI ===============
+    document.getElementById('new-easy').addEventListener('click', ()=> newGame('easy'));
+    document.getElementById('new-medium').addEventListener('click', ()=> newGame('medium'));
+    document.getElementById('new-hard').addEventListener('click', ()=> newGame('hard'));
+    document.getElementById('check').addEventListener('click', ()=>{
+      markErrors();
+      if(isSolved()){
+        statusEl.textContent = '¡Correcto! 🎉';
+        try{ sound.ok(); }catch{}
+      } else {
+        const anyError = [...document.querySelectorAll('.cell.error')].length>0;
+        statusEl.textContent = anyError ? 'Hay errores marcados en rojo' : 'Faltan celdas por completar';
+        try{ anyError ? sound.error() : sound.click(); }catch{}
+      }
+    });
+    document.getElementById('hint').addEventListener('click', giveHint);
+    document.getElementById('clear').addEventListener('click', clearUser);
+    document.getElementById('solve').addEventListener('click', fillSolution);
+
+    // === Audio: botón de mute y desbloqueo por primera interacción ===
+    const audioBtn = document.getElementById('audio-toggle');
+    if(audioBtn){
+      audioBtn.addEventListener('click', ()=>{
+        sound.muted = !sound.muted;
+        audioBtn.textContent = sound.muted ? '🔇 OFF' : '🔊 ON';
+        audioBtn.setAttribute('aria-pressed', String(!sound.muted));
+        if(!sound.muted) try{ sound.ok(); }catch{}
+      });
+    }
+    // Desbloquear audio en la primera interacción (política de los navegadores)
+    window.addEventListener('pointerdown', ()=> sound.ensure(), { once:true });
+    window.addEventListener('keydown', ()=> sound.ensure(), { once:true });
+
+    // Primera partida al cargar
+    newGame('easy');
+  </script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Mapa · Flor Deliz</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    :root{--brand:#2563eb}
+    html,body{height:100%;margin:0}
+    #map{height:100%;background:#cfe8f3}
+    .box{
+      position:fixed;left:10px;top:10px;z-index:1000;
+      background:#fff;border:1px solid #e5e7eb;border-radius:12px;
+      padding:10px 12px;box-shadow:0 10px 26px rgba(0,0,0,.10);min-width:260px
+    }
+    .name{font-weight:800;font-size:16px}
+    .muted{color:#6b7280}
+    .row{margin-top:6px}
+    button{border:0;border-radius:8px;padding:8px 10px;font-weight:700;cursor:pointer}
+    .primary{background:var(--brand);color:#fff}
+    .ghost{background:#eef2ff;color:#1e3a8a}
+    .chip{display:inline-block;background:#f3f4f6;border-radius:6px;padding:2px 6px;margin-top:4px}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="name">📍 Flor Deliz · <span class="muted">pidiendo permiso…</span></div>
+    <div class="row muted">lat: <span id="lat">—</span>, lon: <span id="lon">—</span></div>
+    <div class="row muted">precisión: <span id="acc">—</span> m</div>
+    <div class="chip">Código: 210922</div>
+    <div class="chip">UNSAAC</div>
+    <div class="row" style="display:flex;gap:8px;margin-top:8px">
+      <button id="btnCenter" class="primary">Centrar en mí</button>
+      <button id="btnGM" class="ghost">Abrir en Google Maps</button>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const MAP = L.map('map', { zoomControl:true }).setView([-13.52,-71.97], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 20, attribution: '© OpenStreetMap contributors'
+    }).addTo(MAP);
+
+    let marker = L.marker([-13.52,-71.97]).addTo(MAP);
+
+    const elLat = document.getElementById('lat');
+    const elLon = document.getElementById('lon');
+    const elAcc = document.getElementById('acc');
+
+    function updateUI(lat, lon, acc){
+      elLat.textContent = lat?.toFixed(6) ?? '—';
+      elLon.textContent = lon?.toFixed(6) ?? '—';
+      elAcc.textContent = acc?.toFixed(1) ?? '—';
+    }
+
+    // Pide ubicación local para "centrar en mí"
+    let lastLocal = null;
+    function askLocal(){
+      if(!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(pos=>{
+        const {latitude, longitude, accuracy} = pos.coords;
+        lastLocal = {lat:latitude, lon:longitude, acc:accuracy};
+        updateUI(latitude, longitude, accuracy);
+        marker.setLatLng([latitude, longitude]);
+        MAP.setView([latitude, longitude], 17);
+      }, _=>{}, {enableHighAccuracy:true, timeout:8000});
+    }
+    askLocal();
+
+    document.getElementById('btnCenter').onclick = askLocal;
+    document.getElementById('btnGM').onclick = ()=>{
+      const lat = elLat.textContent.replace('—','').trim();
+      const lon = elLon.textContent.replace('—','').trim();
+      if(lat && lon){
+        const url = `https://maps.google.com/?q=${lat},${lon}`;
+        window.open(url, '_blank');
+      }
+    };
+
+    // Polling al servidor (cada 3 s) para ver la última posición recibida
+    async function poll(){
+      try{
+        const res = await fetch('obtener_posicion.php?rand=' + Math.random());
+        const j = await res.json();
+        if(j && j.lat && j.lon){
+          marker.setLatLng([j.lat, j.lon]);
+          updateUI(j.lat, j.lon, j.acc);
+        }
+      }catch(e){}
+    }
+    setInterval(poll, 3000);
+    poll();
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,82 @@
+<!doctype html><html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rastreo en tiempo real — Flor</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--txt:#0f172a;--mut:#6b7280;--line:#e5e7eb;}
+  html,body{margin:0;background:#ffffff;color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto}
+  .wrap{max-width:1100px;margin:0 auto;padding:14px}
+  h1{font-size:26px;margin:6px 0 12px;text-align:center}
+  .lead{font-weight:600}
+  .info{max-width:760px;margin:0 auto 10px auto;border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:#fafafa}
+  .row{margin:6px 0}
+  .mut{color:var(--mut)}
+  #map{height:62vh;border:1px solid var(--line);border-radius:12px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .tag{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:999px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📌 <span class="lead">Última ubicación de Flor Deliz Ccasa Ccahuana</span></h1>
+
+  <div class="info">
+    <div class="cols">
+      <div>
+        <div class="row"><span class="mut">Latitud:</span> <span id="lat">—</span></div>
+        <div class="row"><span class="mut">Longitud:</span> <span id="lon">—</span></div>
+        <div class="row"><span class="mut">Fecha (hora local):</span> <span id="ts">—</span></div>
+      </div>
+      <div>
+        <div class="row">👤 <b>Nombre:</b> Flor Deliz Ccasa Ccahuana</div>
+        <div class="row">🧾 <b>Código:</b> 210922</div>
+        <div class="row">🔢 <b>Nº de orden:</b> 6</div>
+        <div class="row">🎓 <b>Universidad:</b> UNSAAC</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="map"></div>
+  <div class="row mut" style="text-align:center;margin-top:8px">
+    Fuente: <span class="tag">/api/devices.php</span> · Actualiza cada 2 s
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const qs = new URLSearchParams(location.search);
+// si no pasas device_id en la URL, usa flor1
+const deviceId = qs.get('device_id') || 'flor1';
+
+const map = L.map('map',{zoomControl:true,scrollWheelZoom:true});
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+let marker=null, firstFit=false;
+
+const latEl=document.getElementById('lat');
+const lonEl=document.getElementById('lon');
+const tsEl =document.getElementById('ts');
+
+async function j(u){ const r=await fetch(u,{cache:'no-store'}); if(!r.ok) throw new Error(r.status); return r.json(); }
+
+async function tick(){
+  try{
+    const d=await j('api/devices.php');
+    const p=(d[deviceId] && d[deviceId].last) || null;
+    if(!p || !p.lat || !p.lon) return;
+
+    latEl.textContent = Number(p.lat).toFixed(6);
+    lonEl.textContent = Number(p.lon).toFixed(6);
+    const when = p.ts ? new Date(p.ts) : new Date();
+    tsEl.textContent  = when.toLocaleString('es-PE',{hour12:false});
+
+    const ll=[p.lat,p.lon];
+    if(!marker){ marker=L.marker(ll).addTo(map); }
+    else { marker.setLatLng(ll); }
+    if(!firstFit){ map.setView(ll, 17); firstFit=true; }
+  }catch(e){ /* silencioso */ }
+}
+
+tick(); setInterval(tick, 2000);
+</script>
+</body></html>

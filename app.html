@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Geoposicion Flor Deliz</title>
+</head>
+<body>
+    <h3>Enviando ubicación...</h3>
+    <script>
+    async function enviar() {
+        if (navigator.geolocation) {
+            navigator.geolocation.watchPosition(pos => {
+                let lat = pos.coords.latitude;
+                let lon = pos.coords.longitude;
+                fetch("guardar.php", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    body: "lat="+lat+"&lon="+lon
+                });
+            });
+        }
+    }
+    enviar();
+    </script>
+</body>
+</html>
